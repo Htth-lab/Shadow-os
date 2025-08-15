@@ -1,0 +1,327 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon-192.png" />
+  <title>Shadow OS — Life Function App</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial;background:#f3f4f6;color:#0f172a}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,0.04);padding:16px}
+    .row{display:grid;gap:12px}
+    @media(min-width:768px){.row-2{grid-template-columns:1fr 1fr}.row-3{grid-template-columns:1fr 1fr 1fr}}
+    .btn{border:1px solid #e5e7eb;border-radius:12px;padding:8px 12px;background:#0f172a;color:#fff;cursor:pointer}
+    .btn.ghost{background:#f8fafc;color:#0f172a;border-color:#e5e7eb}
+    .pill{display:inline-block;padding:4px 8px;border:1px solid #e5e7eb;border-radius:999px;background:#f8fafc;font-size:12px;color:#334155}
+    input, textarea, select{border:1px solid #e5e7eb;border-radius:12px;padding:8px}
+    ol{margin:6px 0 0 20px}
+    .muted{color:#6b7280;font-size:12px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Shadow OS — Life Function App</h1>
+        <div class="muted">Preset for Bengaluru · vegetarian · ADHD‑friendly · offline‑first</div>
+      </div>
+      <div style="display:flex; gap:8px">
+        <button class="btn" id="install" disabled>Install</button>
+        <button class="btn ghost" id="reset">Reset</button>
+      </div>
+    </header>
+    <div id="app"></div>
+    <div class="muted" style="margin-top:8px">Tip: Pair each 15′ sprint with a tiny reward.</div>
+  </div>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script>
+    // Service Worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js");
+      });
+    }
+    // Install Button (beforeinstallprompt)
+    let deferredPrompt = null;
+    const installBtn = document.getElementById("install");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.disabled = false;
+    });
+    installBtn.addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.disabled = true;
+    });
+    document.getElementById("reset").addEventListener("click",()=>{ localStorage.clear(); location.reload(); });
+  </script>
+  <script type="text/babel">
+    // (Same React app as previous build)
+    const { useState, useEffect, useMemo } = React;
+    const cls = (...a)=>a.filter(Boolean).join(" ");
+    const Pill = ({children}) => <span className="pill">{children}</span>;
+    const Section = ({title, subtitle, right, children}) => (
+      <section className="card">
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'start',marginBottom:8}}>
+          <div><div style={{fontSize:20,fontWeight:600}}>{title}</div>{subtitle && <div className="muted">{subtitle}</div>}</div>
+          {right}
+        </div>
+        {children}
+      </section>
+    );
+    const useLocalStorage = (key, initialValue) => {
+      const [value, setValue] = useState(() => {
+        try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : initialValue; } catch(e){ return initialValue; }
+      });
+      useEffect(() => { try { localStorage.setItem(key, JSON.stringify(value)); } catch(e){} }, [key, value]);
+      return [value, setValue];
+    };
+    const daysUntil = (d)=>{ if(!d) return 999; const ms=new Date(d).getTime()-Date.now(); return Math.ceil(ms/86400000); };
+    const todayISO = ()=>{ const t=new Date(); t.setHours(0,0,0,0); return t.toISOString().slice(0,10); };
+    const nextWeekday = ()=>{ const d=new Date(); let add=1; if(d.getDay()===5) add=3; if(d.getDay()===6) add=2; const t=new Date(d.getTime()+add*86400000); return t.toISOString().slice(0,10); };
+    function PriorityLauncher(){
+      const defaults=[
+        { id: crypto.randomUUID(), text: "Submit last 60 days’ expenses (scan + upload)", impact:5, effort:2, deadline: nextWeekday(), done:false, created: Date.now()-1000 },
+        { id: crypto.randomUUID(), text: "Clean sink + trash + floor (Bathroom/Kitchen Blitz)", impact:4, effort:2, deadline: todayISO(), done:false, created: Date.now()-2000 },
+        { id: crypto.randomUUID(), text: "Shadow OS setup: add 10 pantry items + 5 rules", impact:4, effort:1, deadline: todayISO(), done:false, created: Date.now()-3000 },
+      ];
+      const [tasks,setTasks]=useLocalStorage("shadow.tasks", defaults);
+      const [text,setText]=useState(""); const [impact,setImpact]=useState(3); const [effort,setEffort]=useState(2); const [deadline,setDeadline]=useState("");
+      const add=()=>{ if(!text.trim()) return; setTasks([{id:crypto.randomUUID(),text:text.trim(),impact:+impact,effort:+effort,deadline:deadline||null,done:false,created:Date.now()}, ...tasks]); setText(""); setImpact(3); setEffort(2); setDeadline(""); };
+      const toggle=(id)=> setTasks(tasks.map(t=>t.id===id?{...t,done:!t.done}:t));
+      const remove=(id)=> setTasks(tasks.filter(t=>t.id!==id));
+      const next = useMemo(()=>{
+        const open=tasks.filter(t=>!t.done); if(open.length===0) return null;
+        return open.map(t=>({...t, score: t.impact*2 - t.effort + (t.deadline? Math.max(0,10-daysUntil(t.deadline)):0) + (Date.now()-t.created>48*3600e3?1:0)}))
+          .sort((a,b)=>b.score-a.score)[0];
+      },[tasks]);
+      const [timer,setTimer]=useLocalStorage("shadow.timer", {running:false, endsAt:null});
+      useEffect(()=>{ if(timer.running && timer.endsAt && Date.now()>timer.endsAt){ setTimer({running:false, endsAt:null}); } },[timer]);
+      const timeLeft = useMemo(()=>{ if(!timer.running||!timer.endsAt) return null; const s=Math.max(0,Math.floor((timer.endsAt-Date.now())/1000)); const m=Math.floor(s/60); const r=s%60; return m+":"+String(r).padStart(2,'0'); },[timer]);
+      return (<Section title="Priority Launcher" subtitle="One next action + 15′ sprints to beat overwhelm."
+        right={<div>{timer.running? <button className="btn" onClick={()=>setTimer({running:false,endsAt:null})}>Stop</button> : <button className="btn" onClick={()=>setTimer({running:true,endsAt:Date.now()+15*60000})}>Start 15′</button>}{timeLeft && <span style={{marginLeft:8}}><span className="pill">⏱ {timeLeft}</span></span>}</div>}
+      >
+        <div className="row row-3">
+          <div className="row" style={{gap:8}}>
+            <input value={text} onChange={e=>setText(e.target.value)} placeholder="Task (verb-first)" />
+            <div className="row row-3">
+              <label>Impact <input type="range" min="1" max="5" value={impact} onChange={e=>setImpact(e.target.value)} /></label>
+              <label>Effort <input type="range" min="1" max="5" value={effort} onChange={e=>setEffort(e.target.value)} /></label>
+              <label>Deadline <input type="date" value={deadline} onChange={e=>setDeadline(e.target.value)} /></label>
+            </div>
+            <button className="btn" onClick={add}>Add Task</button>
+          </div>
+          <div className="row" style={{gap:8, gridColumn: 'span 2'}}>
+            {next? (<div className="card" style={{background:'#fffbeb', borderColor:'#f59e0b'}}>
+              <div className="muted" style={{color:'#92400e',textTransform:'uppercase',letterSpacing:'0.04em'}}>Your Next Action</div>
+              <div style={{fontWeight:600, fontSize:18}}>{next.text}</div>
+              <div style={{marginTop:6, display:'flex', gap:6}}>
+                <span className="pill">Impact {next.impact}</span>
+                <span className="pill">Effort {next.effort}</span>
+                {next.deadline && <span className="pill">D‑{daysUntil(next.deadline)}</span>}
+              </div>
+            </div>) : <div className="muted">No open tasks. Add one to get started.</div>}
+            <div className="card" style={{maxHeight:220, overflow:'auto'}}>
+              {tasks.length===0 && <div className="muted">No tasks yet.</div>}
+              {tasks.map(t=> (
+                <div key={t.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'8px 0',borderBottom:'1px solid #e5e7eb',opacity:t.done?0.6:1,textDecoration:t.done?'line-through':'none'}}>
+                  <div>
+                    <div style={{fontWeight:500}}>{t.text}</div>
+                    <div className="muted"><span className="pill">Impact {t.impact}</span> <span className="pill">Effort {t.effort}</span> {t.deadline && <span className="pill">Due {t.deadline}</span>}</div>
+                  </div>
+                  <div>
+                    <button className="btn ghost" onClick={()=>toggle(t.id)}>{t.done?'Undo':'Done'}</button>
+                    <button className="btn ghost" onClick={()=>remove(t.id)} style={{marginLeft:6}}>Delete</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Section>);
+    }
+    function TwoLevelPlanner(){
+      const [nowPlan,setNowPlan]=useLocalStorage('shadow.nowPlan', 'NOW: Clear desk → start 15′ on “expenses”. Then tiny next step.');
+      const [bigPlan,setBigPlan]=useLocalStorage('shadow.bigPlan', 'TODAY: 1) Expenses 2) Room reset (sink/trash/floor) 3) 30‑min swim.\nTHIS WEEK: 1) Health physio 2) Wardrobe presets 3) Pantry restock.');
+      return (<Section title="Two‑Level Planner" subtitle="NOW micro‑goal + PLAN for day/week">
+        <div className="row row-2">
+          <div>
+            <div className="muted">NOW (15‑min micro‑goal)</div>
+            <textarea value={nowPlan} onChange={e=>setNowPlan(e.target.value)} style={{width:'100%',height:140}} />
+          </div>
+          <div>
+            <div className="muted">PLAN (Outcomes → steps)</div>
+            <textarea value={bigPlan} onChange={e=>setBigPlan(e.target.value)} style={{width:'100%',height:140}} />
+          </div>
+        </div>
+      </Section>);
+    }
+    function DecisionMatrix(){
+      const defaults=[
+        { id: crypto.randomUUID(), context: 'Late‑night food (after 9:30pm)', rule: 'Order only if protein target unmet AND < ₹300 AND before 10pm.', alt: 'Curd + fruit + nuts + 10‑min walk', active:true },
+        { id: crypto.randomUUID(), context: 'Impulse purchase (non‑essential)', rule: '48‑hour wait; must fit monthly cap ₹X; screenshot to wishlist.', alt: '10‑min walk + 15′ clean‑up', active:true },
+        { id: crypto.randomUUID(), context: 'Doomscroll urge', rule: 'Open only after 15′ productive sprint; max 10 min timer.', alt: 'Cold water face wash + 20 bodyweight squats', active:true },
+        { id: crypto.randomUUID(), context: 'Sugar craving afternoon', rule: 'Protein first (20g) then decide.', alt: 'Salted lemon water + fruit', active:true },
+        { id: crypto.randomUUID(), context: 'Skipping physio', rule: 'If pain < 3/10 still do mobility; if > 6/10 only gentle range.', alt: '5‑min breath + stretch A', active:true },
+      ];
+      const [rules,setRules]=useLocalStorage('shadow.rules', defaults);
+      const [context,setContext]=useState(''); const [rule,setRule]=useState(''); const [alt,setAlt]=useState('');
+      const add=()=>{ if(!context.trim()||!rule.trim()) return; setRules([{id:crypto.randomUUID(),context,rule,alt,active:true}, ...rules]); setContext(''); setRule(''); setAlt(''); };
+      const toggle=(id)=> setRules(rules.map(r=>r.id===id?{...r,active:!r.active}:r));
+      const remove=(id)=> setRules(rules.filter(r=>r.id!==id));
+      return (<Section title="Decision Matrix" subtitle="Pre‑decide once. Follow in the moment.">
+        <div className="row row-3">
+          <div className="row">
+            <input value={context} onChange={e=>setContext(e.target.value)} placeholder="Context (e.g., ‘Late‑night snacks’)" />
+            <input value={rule} onChange={e=>setRule(e.target.value)} placeholder="Rule (clear & checkable)" />
+            <input value={alt} onChange={e=>setAlt(e.target.value)} placeholder="Alternative behavior" />
+            <button className="btn" onClick={add}>Add Rule</button>
+          </div>
+          <div className="card" style={{gridColumn:'span 2'}}>
+            {rules.length===0 && <div className="muted">No rules yet.</div>}
+            {rules.map(r=> (
+              <div key={r.id} style={{display:'grid',gridTemplateColumns:'3fr 5fr 3fr 1fr',gap:8,padding:'8px 0',borderBottom:'1px solid #e5e7eb'}}>
+                <div style={{fontWeight:500}}>{r.context}</div>
+                <div className="muted" style={{fontSize:14}}>{r.rule}</div>
+                <div className="muted" style={{fontSize:12}}>Alt: {r.alt||'—'}</div>
+                <div style={{textAlign:'right'}}>
+                  <button className="btn ghost" onClick={()=>toggle(r.id)}>{r.active?'On':'Off'}</button>
+                  <button className="btn ghost" onClick={()=>remove(r.id)} style={{marginLeft:6}}>✕</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Section>);
+    }
+    const QUICK_MEALS=[
+      { name:'Paneer stir‑fry bowl', need:['paneer','capsicum','onion'], steps:'Sauté paneer + veg 8–10 min; salt/pepper; serve with rice/roti.' },
+      { name:'Dal + rice + veg', need:['dal','rice'], steps:'Pressure cook dal; steam veg; temper with ghee/jeera.' },
+      { name:'Yogurt + fruit + nuts', need:['curd'], steps:'Mix curd + fruit + nuts; 3‑min protein snack.' },
+      { name:'Besan chilla + curd', need:['besan'], steps:'Batter with water + spices; pan cook; serve with curd.' },
+      { name:'Veg upma', need:['rava'], steps:'Roast rava; sauté onion/veg; add water; 6–8 min.' },
+      { name:'Peanut poha', need:['poha'], steps:'Rinse poha; temper peanuts/mustard; mix; 7 min.' },
+      { name:'Masala oats', need:['oats'], steps:'Boil with water + veg + spices; 6–8 min.' },
+      { name:'Grilled cheese paneer toast', need:['bread','paneer'], steps:'Toast with paneer + cheese slice.' },
+      { name:'Chole bowl (canned)', need:['chickpeas'], steps:'Sauté onion + masala; add chickpeas; 10 min.' },
+      { name:'Khichdi', need:['rice','moong dal'], steps:'1:1 rice:dal in cooker + haldi + salt; 3 whistles.' },
+    ];
+    function FoodInventory(){
+      const starter=['rice','dal','moong dal','poha','oats','rava','besan','curd','paneer','onion','tomato','capsicum','frozen peas','potato','bread','chickpeas','peanuts','fruits','nuts','ghee','mustard seed','jeera','haldi','mirchi','garam masala'];
+      const [items,setItems]=useLocalStorage('shadow.pantry', starter);
+      const [newItem,setNewItem]=useState('');
+      const add=()=>{ if(!newItem.trim()) return; setItems([newItem.trim(), ...items]); setNewItem(''); };
+      const remove=(idx)=> setItems(items.filter((_,i)=>i!==idx));
+      const meals=useMemo(()=> QUICK_MEALS.filter(m=> m.need.every(n=> items.map(i=>i.toLowerCase()).includes(n.toLowerCase())) ),[items]);
+      return (<Section title="Food Inventory → Quick Meals" subtitle="Tell me what’s at home → I suggest healthiest quick options">
+        <div className="row row-3">
+          <div className="row">
+            <div className="muted">Pantry / Fridge</div>
+            <div style={{display:'flex',gap:8}}>
+              <input value={newItem} onChange={e=>setNewItem(e.target.value)} placeholder="Add item (e.g., paneer)" style={{flex:1}}/>
+              <button className="btn ghost" onClick={add}>Add</button>
+            </div>
+            <div className="card" style={{maxHeight:200, overflow:'auto'}}>
+              {items.length===0 && <div className="muted">No items yet.</div>}
+              {items.map((it,i)=> (
+                <div key={i} style={{display:'flex',justifyContent:'space-between',borderBottom:'1px solid #e5e7eb',padding:'6px 0'}}>
+                  <span>{it}</span>
+                  <button className="btn ghost" onClick={()=>remove(i)}>Delete</button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="row" style={{gridColumn:'span 2'}}>
+            <div style={{fontWeight:600}}">You can cook right now ({meals.length})</div>
+            <div className="row row-2">
+              {meals.map((m,idx)=> (
+                <div key={idx} className="card">
+                  <div style={{fontWeight:600}}>{m.name}</div>
+                  <div className="muted">Needs: {m.need.join(', ')}</div>
+                  <div style={{marginTop:6}}>{m.steps}</div>
+                </div>
+              ))}
+              {meals.length===0 && <div className="muted">Add pantry items to see instant options.</div>}
+            </div>
+          </div>
+        </div>
+      </Section>);
+    }
+    function WeekendMissions(){
+      const defaults=[
+        { id: crypto.randomUUID(), title:'Room Reset 2‑hour Blitz', steps:['Bag trash','Dishes + sink','Sweep + mop','Laundry 1 load','Desk clear'], why:'Removes background shame loop.', status:'open' },
+        { id: crypto.randomUUID(), title:'Expense Capture System (90‑min)', steps:['Make “Claims” folder','Scan all bills','Enter totals','Set monthly 25th reminder'], why:'Stops money leaks.', status:'open' },
+        { id: crypto.randomUUID(), title:'Wardrobe Core Capsule (2 hrs)', steps:['Audit tops/bottoms','Pre‑make 10 outfits','Donate 5 items','Order 2 missing pieces'], why:'Zero morning decisions.', status:'open' },
+      ];
+      const [missions,setMissions]=useLocalStorage('shadow.missions', defaults);
+      const toggle=(i)=> setMissions(missions.map((m,idx)=> idx===i?{...m, status:m.status==='open'?'done':'open'}:m));
+      return (<Section title="Weekend Missions" subtitle="Pick 1 mission → finish → feel alive again">
+        <div className="row row-3">
+          {missions.map((m,i)=> (
+            <div key={m.id} className="card" style={{opacity:m.status==='done'?0.6:1}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                <div style={{fontWeight:600}}>{m.title}</div>
+                <button className="btn ghost" onClick={()=>toggle(i)}>{m.status==='done'?'Undo':'Mark done'}</button>
+              </div>
+              <ol>{m.steps.map((s,idx)=>(<li key={idx}>{s}</li>))}</ol>
+              <div className="muted">Why: {m.why}</div>
+            </div>
+          ))}
+        </div>
+      </Section>);
+    }
+    function DailyReflection(){
+      const [score,setScore]=useLocalStorage('shadow.score', 6);
+      const [note,setNote]=useLocalStorage('shadow.note', 'What made today better/worse? What’s tomorrow’s single win?');
+      const [log,setLog]=useLocalStorage('shadow.scorelog', []);
+      const save=()=>{ const entry={id:crypto.randomUUID(), date:new Date().toISOString().slice(0,10), score, note}; setLog([entry,...log]); };
+      const remove=(id)=> setLog(log.filter(l=>l.id!==id));
+      return (<Section title="Daily Reflection & Score" subtitle="Quick night review → set tomorrow’s win">
+        <div className="row row-2">
+          <div>
+            <div>Score today: {score}/10</div>
+            <input type="range" min="1" max="10" value={score} onChange={e=>setScore(+e.target.value)} style={{width:'100%'}}/>
+            <textarea value={note} onChange={e=>setNote(e.target.value)} style={{width:'100%',height:120,marginTop:8}}/>
+            <button className="btn" onClick={save} style={{marginTop:8}}>Save Entry</button>
+          </div>
+          <div className="card" style={{maxHeight:220, overflow:'auto'}}>
+            {log.length===0 && <div className="muted">No entries yet.</div>}
+            {log.map(l=> (
+              <div key={l.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'8px 0',borderBottom:'1px solid #e5e7eb'}}>
+                <div>
+                  <div style={{fontWeight:600}}>{l.date} — {l.score}/10</div>
+                  <div style={{whiteSpace:'pre-wrap'}}>{l.note}</div>
+                </div>
+                <button className="btn ghost" onClick={()=>remove(l.id)}>Delete</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Section>);
+    }
+    function App(){
+      return (
+        <div className="row" style={{gap:12}}>
+          <PriorityLauncher/>
+          <TwoLevelPlanner/>
+          <DecisionMatrix/>
+          <FoodInventory/>
+          <WeekendMissions/>
+          <DailyReflection/>
+        </div>
+      );
+    }
+    ReactDOM.createRoot(document.getElementById('app')).render(<App/>);
+  </script>
+</body>
+</html>
